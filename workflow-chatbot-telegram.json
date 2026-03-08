@@ -1,0 +1,277 @@
+{
+  "name": "Telegram Weather Chatbot",
+  "nodes": [
+    {
+      "parameters": {
+        "updates": [
+          "message"
+        ],
+        "additionalFields": {}
+      },
+      "id": "0fd13031-a2a4-47ea-bf17-b843232ad173",
+      "name": "Telegram Trigger",
+      "type": "n8n-nodes-base.telegramTrigger",
+      "typeVersion": 1,
+      "position": [
+        240,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "keepOnlySet": true,
+        "values": {
+          "string": [
+            {
+              "name": "queue",
+              "value": "={{$json[\"message\"][\"text\"]}}"
+            }
+          ],
+          "number": [
+            {
+              "name": "chat_id",
+              "value": "={{$json[\"message\"][\"chat\"][\"id\"]}}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "63f20f5f-5427-4284-a84a-5c1b23d23cdb",
+      "name": "Set Input",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 2,
+      "position": [
+        460,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "functionCode": "const input = $json.queue || \"\";\n\nconst normalized = input\n  .trim()\n  .toLowerCase()\n  .normalize(\"NFD\")\n  .replace(/[\\u0300-\\u036f]/g, \"\");\n\nconst queue = normalized\n  .split(\",\")\n  .map((part) => part.trim())\n  .filter((part) => part.length > 0)\n  .join(\",\");\n\nreturn [\n  {\n    json: {\n      queue,\n      chat_id: $json.chat_id\n    }\n  }\n];"
+      },
+      "id": "4e0dbf77-bfd3-40d7-98be-428438320cf8",
+      "name": "Normalize Input",
+      "type": "n8n-nodes-base.function",
+      "typeVersion": 1,
+      "position": [
+        680,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "https://api.openweathermap.org/data/2.5/weather",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "q",
+              "value": "={{$json.queue + ',BR'}}"
+            },
+            {
+              "name": "units",
+              "value": "metric"
+            },
+            {
+              "name": "lang",
+              "value": "pt_br"
+            },
+            {
+              "name": "appid",
+              "value": "={{$env.OPENWEATHER_API_KEY}}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "8476f77b-e07e-40d0-a5ed-9dfde0d1144b",
+      "name": "HTTP Request (OpenWeather)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        920,
+        300
+      ],
+      "continueOnFail": true
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "string": [
+            {
+              "value1": "={{String($json.cod ?? '')}}",
+              "operation": "equal",
+              "value2": "200"
+            }
+          ]
+        }
+      },
+      "id": "04cbf1e7-becc-4196-b242-502ad1f536de",
+      "name": "IF (check valid response)",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [
+        1160,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "functionCode": "const city = $json.name;\nconst temp = Math.round($json.main.temp);\n\nreturn [\n  {\n    json: {\n      message: `🌤️ A temperatura em ${city} é de ${temp}°C.`,\n      chat_id: $node[\"Set Input\"].json.chat_id\n    }\n  }\n];"
+      },
+      "id": "a3dc16b9-aaca-4fd8-90b7-f58395ca4978",
+      "name": "Format Message",
+      "type": "n8n-nodes-base.function",
+      "typeVersion": 1,
+      "position": [
+        1400,
+        180
+      ]
+    },
+    {
+      "parameters": {
+        "functionCode": "return [\n  {\n    json: {\n      message: \"❌ Cidade não encontrada. Use o formato Cidade,UF (ex.: São Paulo,SP).\",\n      chat_id: $node[\"Set Input\"].json.chat_id\n    }\n  }\n];"
+      },
+      "id": "0411d56f-3e0b-422e-a485-b01dfe2df71f",
+      "name": "Error Message",
+      "type": "n8n-nodes-base.function",
+      "typeVersion": 1,
+      "position": [
+        1400,
+        420
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "message",
+        "operation": "sendMessage",
+        "chatId": "={{$json.chat_id}}",
+        "text": "={{$json.message}}",
+        "additionalFields": {}
+      },
+      "id": "d6d29c9a-0a4b-4967-a23a-d604fca632be",
+      "name": "Telegram Send (Success)",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1640,
+        180
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "message",
+        "operation": "sendMessage",
+        "chatId": "={{$json.chat_id}}",
+        "text": "={{$json.message}}",
+        "additionalFields": {}
+      },
+      "id": "f233e2c8-6b41-4475-a6dd-b6ec393750d2",
+      "name": "Telegram Send (Error)",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1640,
+        420
+      ]
+    }
+  ],
+  "connections": {
+    "Telegram Trigger": {
+      "main": [
+        [
+          {
+            "node": "Set Input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set Input": {
+      "main": [
+        [
+          {
+            "node": "Normalize Input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize Input": {
+      "main": [
+        [
+          {
+            "node": "HTTP Request (OpenWeather)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Request (OpenWeather)": {
+      "main": [
+        [
+          {
+            "node": "IF (check valid response)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IF (check valid response)": {
+      "main": [
+        [
+          {
+            "node": "Format Message",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Error Message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format Message": {
+      "main": [
+        [
+          {
+            "node": "Telegram Send (Success)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Error Message": {
+      "main": [
+        [
+          {
+            "node": "Telegram Send (Error)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "active": false,
+  "versionId": "34f03f98-f3bc-4353-b112-15ef4164d406",
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "id": "telegram-weather-chatbot",
+  "tags": []
+}
